@@ -6,10 +6,10 @@ import { rateLimit } from "@/lib/rate-limit";
 
 const chatSchema = z.object({
   message: z.string().min(1).max(5000),
-  leadId: z.string().optional(),
-  conversationId: z.string().optional(),
-  name: z.string().min(1).max(100).optional(),
-  email: z.string().email().optional(),
+  leadId: z.string().nullish().transform((v) => v ?? undefined),
+  conversationId: z.string().nullish().transform((v) => v ?? undefined),
+  name: z.string().min(1).max(100).nullish().transform((v) => v ?? undefined),
+  email: z.string().email().nullish().transform((v) => v ?? undefined),
 });
 
 export async function POST(request: NextRequest) {

@@ -113,6 +113,13 @@ export async function runAgent(
       messages.push({
         role: "assistant",
         content: assistantMessage.content ?? "",
+        tool_calls: assistantMessage.tool_calls
+          .filter((tc): tc is typeof tc & { type: "function" } => tc.type === "function")
+          .map((tc) => ({
+            id: tc.id,
+            type: "function" as const,
+            function: { name: tc.function.name, arguments: tc.function.arguments },
+          })),
       });
 
       for (const tc of assistantMessage.tool_calls) {
