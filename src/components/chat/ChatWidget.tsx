@@ -19,15 +19,23 @@ interface ChatState {
 }
 
 export default function ChatWidget() {
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      id: "welcome",
-      role: "assistant",
-      content:
-        "Hi there! 👋 I'm Sprint, your guide at SkillSprint Academy. I can help you find the perfect tech course — whether you're switching careers, upskilling, or exploring AI/ML. What brings you here today?",
-      timestamp: new Date(),
-    },
-  ]);
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [initialized, setInitialized] = useState(false);
+
+  useEffect(() => {
+    if (!initialized) {
+      setMessages([
+        {
+          id: "welcome",
+          role: "assistant",
+          content:
+            "Hi there! I'm Sprint, your guide at SkillSprint Academy. I can help you find the perfect tech course — whether you're switching careers, upskilling, or exploring AI/ML. What brings you here today?",
+          timestamp: new Date(),
+        },
+      ]);
+      setInitialized(true);
+    }
+  }, [initialized]);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);

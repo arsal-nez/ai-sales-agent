@@ -1,7 +1,14 @@
 import OpenAI from "openai";
 import { prisma } from "@/lib/db";
 
-const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+let _openai: OpenAI | null = null;
+
+function getOpenAI(): OpenAI {
+  if (!_openai) {
+    _openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY ?? "" });
+  }
+  return _openai;
+}
 
 export type ModelTier = "reasoning" | "fast" | "embedding";
 
@@ -58,7 +65,7 @@ export async function callModel(options: GatewayOptions) {
 
   for (const currentModel of [model, fallback]) {
     try {
-      const response = await openai.chat.completions.create({
+      const response = await getOpenAI().chat.completions.create({
         model: currentModel,
         messages: messages as OpenAI.ChatCompletionMessageParam[],
         tools: tools && tools.length > 0 ? tools : undefined,
@@ -106,7 +113,7 @@ export async function callModelStream(options: GatewayOptions) {
 
   for (const currentModel of [model, fallback]) {
     try {
-      const stream = await openai.chat.completions.create({
+      const stream = await getOpenAI().chat.completions.create({
         model: currentModel,
         messages: messages as OpenAI.ChatCompletionMessageParam[],
         tools: tools && tools.length > 0 ? tools : undefined,
@@ -125,7 +132,7 @@ export async function callModelStream(options: GatewayOptions) {
 }
 
 export async function getEmbedding(text: string): Promise<number[]> {
-  const response = await openai.embeddings.create({
+  const response = await getOpenAI().embeddings.create({
     model: MODEL_MAP.embedding,
     input: text,
   });

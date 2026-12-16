@@ -116,6 +116,7 @@ export async function runAgent(
       });
 
       for (const tc of assistantMessage.tool_calls) {
+        if (tc.type !== "function") continue;
         const fnName = tc.function.name;
         let fnArgs: Record<string, unknown> = {};
         try {

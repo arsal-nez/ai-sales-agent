@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import ChatWidget from "@/components/chat/ChatWidget";
 import { GraduationCap, Zap, Users, BarChart3, Shield, Clock } from "lucide-react";
 
@@ -109,7 +110,9 @@ export default function Home() {
       </main>
 
       {/* Chat Widget */}
-      <ChatWidget />
+      <Suspense>
+        <ChatWidget />
+      </Suspense>
     </div>
   );
 }

@@ -1,6 +1,11 @@
 import { prisma } from "@/lib/db";
 import { PRODUCTS, getProduct, calculateDiscount } from "@/lib/products";
 import { searchKnowledge } from "@/lib/ai/rag";
+import type { Prisma } from "@prisma/client";
+
+function toJson(val: unknown): Prisma.InputJsonValue {
+  return JSON.parse(JSON.stringify(val)) as Prisma.InputJsonValue;
+}
 
 export async function executeTool(
   toolName: string,
@@ -78,7 +83,7 @@ export async function executeTool(
         data: {
           leadId,
           type: "QUALIFICATION_UPDATED",
-          payload: { score, stage, signals: args },
+          payload: toJson({ score, stage, signals: args }),
         },
       });
 
@@ -135,7 +140,7 @@ export async function executeTool(
         data: {
           leadId,
           type: "PAYMENT_LINK_CREATED",
-          payload: { paymentId, amount, product: args.product, tier: args.tier, link },
+          payload: toJson({ paymentId, amount, product: args.product, tier: args.tier, link }),
         },
       });
 
@@ -154,7 +159,7 @@ export async function executeTool(
         data: {
           leadId,
           type: "CALLBACK_BOOKED",
-          payload: { datetime: args.preferred_datetime, notes: args.notes ?? "" },
+          payload: toJson({ datetime: args.preferred_datetime, notes: args.notes ?? "" }),
         },
       });
 
@@ -186,7 +191,7 @@ export async function executeTool(
         data: {
           leadId,
           type: "FOLLOWUP_SCHEDULED",
-          payload: { when: args.when, channel: args.channel, context: args.context },
+          payload: toJson({ when: args.when, channel: args.channel, context: args.context }),
         },
       });
 
@@ -213,7 +218,7 @@ export async function executeTool(
         data: {
           leadId,
           type: "ESCALATION_TRIGGERED",
-          payload: { reason: args.reason, priority: args.priority ?? "MEDIUM" },
+          payload: toJson({ reason: args.reason, priority: args.priority ?? "MEDIUM" }),
         },
       });
 
@@ -238,7 +243,7 @@ export async function executeTool(
         data: {
           leadId,
           type: "CONSENT_UPDATED",
-          payload: { email_consent: emailConsent, sms_consent: args.sms_consent ?? false },
+          payload: toJson({ email_consent: emailConsent, sms_consent: args.sms_consent ?? false }),
         },
       });
 
