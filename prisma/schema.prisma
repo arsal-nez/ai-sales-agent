@@ -1,0 +1,229 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum LeadSegment {
+  CAREER_SWITCHER
+  STUDENT
+  WORKING_PROFESSIONAL
+}
+
+enum LeadSource {
+  WEB_CHAT
+  CSV_IMPORT
+  API
+  REFERRAL
+}
+
+enum ConsentStatus {
+  OPTED_IN
+  OPTED_OUT
+  PENDING
+}
+
+enum ConversationStatus {
+  ACTIVE
+  CLOSED
+  ESCALATED
+}
+
+enum MessageRole {
+  USER
+  ASSISTANT
+  SYSTEM
+  TOOL
+}
+
+enum LeadStage {
+  NEW
+  QUALIFYING
+  QUALIFIED
+  PITCHING
+  NEGOTIATING
+  CONVERTED
+  LOST
+  ESCALATED
+}
+
+enum FollowUpStatus {
+  SCHEDULED
+  SENT
+  CANCELLED
+  FAILED
+}
+
+enum FollowUpChannel {
+  EMAIL
+  WEB_CHAT
+}
+
+enum EventType {
+  LEAD_CREATED
+  CONVERSATION_STARTED
+  CONVERSATION_CLOSED
+  MESSAGE_SENT
+  MESSAGE_RECEIVED
+  QUALIFICATION_UPDATED
+  PRODUCT_RECOMMENDED
+  DISCOUNT_APPLIED
+  DISCOUNT_REJECTED
+  ESCALATION_TRIGGERED
+  FOLLOWUP_SCHEDULED
+  FOLLOWUP_SENT
+  FOLLOWUP_CANCELLED
+  PAYMENT_LINK_CREATED
+  CONSENT_UPDATED
+  OPT_OUT
+  CALLBACK_BOOKED
+}
+
+model Lead {
+  id             String         @id @default(cuid())
+  name           String
+  email          String         @unique
+  phone          String?
+  segment        LeadSegment?
+  source         LeadSource     @default(WEB_CHAT)
+  consentStatus  ConsentStatus  @default(OPTED_IN)
+  optOutAt       DateTime?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  conversations  Conversation[]
+  state          LeadState?
+  events         Event[]
+  followUps      FollowUp[]
+
+  @@index([email])
+  @@index([createdAt])
+}
+
+model LeadState {
+  id                 String     @id @default(cuid())
+  leadId             String     @unique
+  qualificationScore Int        @default(0)
+  stage              LeadStage  @default(NEW)
+  lastObjection      String?
+  recommendedProduct String?
+  recommendedTier    String?
+  nextFollowUpAt     DateTime?
+  conversionScore    Float      @default(0)
+  updatedAt          DateTime   @updatedAt
+
+  lead               Lead       @relation(fields: [leadId], references: [id], onDelete: Cascade)
+}
+
+model Conversation {
+  id        String             @id @default(cuid())
+  leadId    String
+  channel   String             @default("web_chat")
+  status    ConversationStatus @default(ACTIVE)
+  summary   String?
+  startedAt DateTime           @default(now())
+  closedAt  DateTime?
+
+  lead      Lead               @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  messages  Message[]
+  aiCalls   AiCall[]
+
+  @@index([leadId])
+  @@index([status])
+}
+
+model Message {
+  id             String      @id @default(cuid())
+  conversationId String
+  role           MessageRole
+  content        String
+  toolName       String?
+  toolArgs       Json?
+  toolResult     Json?
+  createdAt      DateTime    @default(now())
+
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId])
+}
+
+model Event {
+  id        String    @id @default(cuid())
+  leadId    String?
+  type      EventType
+  payload   Json      @default("{}")
+  createdAt DateTime  @default(now())
+
+  lead      Lead?     @relation(fields: [leadId], references: [id], onDelete: SetNull)
+
+  @@index([leadId])
+  @@index([type])
+  @@index([createdAt])
+}
+
+model AiCall {
+  id               String   @id @default(cuid())
+  conversationId   String?
+  model            String
+  promptTokens     Int      @default(0)
+  completionTokens Int      @default(0)
+  totalTokens      Int      @default(0)
+  latencyMs        Int      @default(0)
+  cost             Float    @default(0)
+  outcome          String?
+  createdAt        DateTime @default(now())
+
+  conversation     Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+
+  @@index([conversationId])
+  @@index([createdAt])
+}
+
+model FollowUp {
+  id           String          @id @default(cuid())
+  leadId       String
+  scheduledFor DateTime
+  channel      FollowUpChannel @default(EMAIL)
+  status       FollowUpStatus  @default(SCHEDULED)
+  context      String?
+  sentAt       DateTime?
+  createdAt    DateTime        @default(now())
+
+  lead         Lead            @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([leadId])
+  @@index([status, scheduledFor])
+}
+
+model Report {
+  id        String   @id @default(cuid())
+  type      String
+  period    String
+  content   String
+  createdAt DateTime @default(now())
+
+  @@index([type])
+  @@index([createdAt])
+}
+
+model KnowledgeChunk {
+  id        String   @id @default(cuid())
+  source    String
+  title     String
+  content   String
+  embedding Float[]
+  createdAt DateTime @default(now())
+
+  @@index([source])
+}
+
+model AdminUser {
+  id             String   @id @default(cuid())
+  email          String   @unique
+  hashedPassword String
+  name           String
+  createdAt      DateTime @default(now())
+}
