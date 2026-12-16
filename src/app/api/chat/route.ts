@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { runAgent } from "@/lib/agent/orchestrator";
+import { rateLimit } from "@/lib/rate-limit";
 
 const chatSchema = z.object({
   message: z.string().min(1).max(5000),
@@ -13,6 +14,14 @@ const chatSchema = z.object({
 
 export async function POST(request: NextRequest) {
   try {
+    const ip = request.headers.get("x-forwarded-for") ?? request.headers.get("x-real-ip") ?? "unknown";
+    const { allowed } = rateLimit(ip, 30, 60_000);
+    if (!allowed) {
+      return NextResponse.json(
+        { error: "Too many requests. Please slow down." },
+        { status: 429 }
+      );
+    }
     const body = await request.json();
     const parsed = chatSchema.safeParse(body);
 
