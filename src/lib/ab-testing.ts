@@ -39,11 +39,13 @@ export async function assignVariant(leadId: string): Promise<PromptVariant> {
   const cacheKey = `ab:${leadId}`;
 
   if (redis) {
-    const cached = await redis.get<string>(cacheKey);
-    if (cached) {
-      const variant = VARIANTS.find(v => v.id === cached);
-      if (variant) return variant;
-    }
+    try {
+      const cached = await redis.get<string>(cacheKey);
+      if (cached) {
+        const variant = VARIANTS.find(v => v.id === cached);
+        if (variant) return variant;
+      }
+    } catch {}
   }
 
   const totalWeight = VARIANTS.reduce((sum, v) => sum + v.weight, 0);
@@ -59,7 +61,9 @@ export async function assignVariant(leadId: string): Promise<PromptVariant> {
   }
 
   if (redis) {
-    await redis.set(cacheKey, selected.id, { ex: 86400 * 30 });
+    try {
+      await redis.set(cacheKey, selected.id, { ex: 86400 * 30 });
+    } catch {}
   }
 
   return selected;
@@ -69,10 +73,11 @@ export async function recordConversion(leadId: string): Promise<void> {
   const redis = getRedis();
   if (!redis) return;
 
-  const variantId = await redis.get<string>(`ab:${leadId}`);
-  if (!variantId) return;
-
-  await redis.incr(`ab:conversions:${variantId}`);
+  try {
+    const variantId = await redis.get<string>(`ab:${leadId}`);
+    if (!variantId) return;
+    await redis.incr(`ab:conversions:${variantId}`);
+  } catch {}
 }
 
 export async function getVariantStats(): Promise<
@@ -81,19 +86,22 @@ export async function getVariantStats(): Promise<
   const redis = getRedis();
   if (!redis) return VARIANTS.map(v => ({ id: v.id, name: v.name, conversations: 0, conversions: 0, rate: 0 }));
 
-  const stats = await Promise.all(
-    VARIANTS.map(async (v) => {
-      const convos = (await redis.get<number>(`ab:conversations:${v.id}`)) ?? 0;
-      const conversions = (await redis.get<number>(`ab:conversions:${v.id}`)) ?? 0;
-      return {
-        id: v.id,
-        name: v.name,
-        conversations: convos,
-        conversions,
-        rate: convos > 0 ? conversions / convos : 0,
-      };
-    })
-  );
-
-  return stats;
+  try {
+    const stats = await Promise.all(
+      VARIANTS.map(async (v) => {
+        const convos = (await redis.get<number>(`ab:conversations:${v.id}`)) ?? 0;
+        const conversions = (await redis.get<number>(`ab:conversions:${v.id}`)) ?? 0;
+        return {
+          id: v.id,
+          name: v.name,
+          conversations: convos,
+          conversions,
+          rate: convos > 0 ? conversions / convos : 0,
+        };
+      })
+    );
+    return stats;
+  } catch {
+    return VARIANTS.map(v => ({ id: v.id, name: v.name, conversations: 0, conversions: 0, rate: 0 }));
+  }
 }

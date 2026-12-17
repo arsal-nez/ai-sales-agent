@@ -14,9 +14,13 @@ export async function recordSpend(costUsd: number): Promise<void> {
   const key = `budget:${todayKey()}`;
 
   if (redis) {
-    await redis.incrbyfloat(key, costUsd);
-    await redis.expire(key, 86400 * 2);
-  } else {
+    try {
+      await redis.incrbyfloat(key, costUsd);
+      await redis.expire(key, 86400 * 2);
+      return;
+    } catch {}
+  }
+  {
     const today = todayKey();
     if (memoryDate !== today) {
       memorySpend = 0;
@@ -31,8 +35,10 @@ export async function getDailySpend(): Promise<number> {
   const key = `budget:${todayKey()}`;
 
   if (redis) {
-    const val = await redis.get<number>(key);
-    return val ?? 0;
+    try {
+      const val = await redis.get<number>(key);
+      return val ?? 0;
+    } catch {}
   }
 
   const today = todayKey();

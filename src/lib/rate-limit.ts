@@ -47,8 +47,13 @@ export async function rateLimit(
   const redisLimiter = getRedisLimiter();
 
   if (redisLimiter) {
-    const result = await redisLimiter.limit(key);
-    return { allowed: result.success, remaining: result.remaining };
+    try {
+      const result = await redisLimiter.limit(key);
+      return { allowed: result.success, remaining: result.remaining };
+    } catch {
+      _redisLimiter = null;
+      return memoryRateLimit(key, maxRequests, windowMs);
+    }
   }
 
   return memoryRateLimit(key, maxRequests, windowMs);
