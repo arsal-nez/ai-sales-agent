@@ -93,7 +93,7 @@ export async function runAgent(
   const history = await prisma.message.findMany({
     where: { conversationId },
     orderBy: { createdAt: "asc" },
-    take: 50,
+    take: 20,
   });
 
   const lead = await prisma.lead.findUnique({
@@ -140,10 +140,11 @@ export async function runAgent(
       maxIterations--;
 
       const response = await callModel({
-        tier: "reasoning",
+        tier: "fast",
         messages,
         tools: agentTools,
         conversationId,
+        maxTokens: 1024,
       });
 
       aiCircuitBreaker.recordSuccess();

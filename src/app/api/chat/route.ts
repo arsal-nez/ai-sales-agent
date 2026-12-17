@@ -124,9 +124,9 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    // Store tool call events
+    // Store tool call events (non-blocking)
     for (const tc of agentResponse.toolCalls) {
-      await prisma.message.create({
+      prisma.message.create({
         data: {
           conversationId,
           role: "TOOL",
@@ -135,7 +135,7 @@ export async function POST(request: NextRequest) {
           toolArgs: tc.args as never,
           toolResult: JSON.parse(tc.result) as never,
         },
-      });
+      }).catch(() => {});
     }
 
     return NextResponse.json({

@@ -84,7 +84,7 @@ export async function callModel(options: GatewayOptions) {
       const completionTokens = usage?.completion_tokens ?? 0;
       const cost = estimateCost(currentModel, promptTokens, completionTokens);
 
-      await prisma.aiCall.create({
+      prisma.aiCall.create({
         data: {
           conversationId: conversationId ?? null,
           model: currentModel,
@@ -95,7 +95,7 @@ export async function callModel(options: GatewayOptions) {
           cost,
           outcome: response.choices[0]?.finish_reason ?? "unknown",
         },
-      });
+      }).catch(() => {});
 
       return {
         message: response.choices[0]?.message,
