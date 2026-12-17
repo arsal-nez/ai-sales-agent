@@ -3,6 +3,11 @@ import { agentTools } from "@/lib/tools/definitions";
 import { executeTool } from "@/lib/tools/executor";
 import { prisma } from "@/lib/db";
 import { PRODUCTS } from "@/lib/products";
+import { aiCircuitBreaker } from "@/lib/circuit-breaker";
+import { isBudgetExhausted, recordSpend } from "@/lib/budget";
+import { checkGrounding, GROUNDING_FALLBACK } from "@/lib/grounding";
+import { detectLanguage, getLanguageInstruction } from "@/lib/language";
+import { assignVariant } from "@/lib/ab-testing";
 
 const SYSTEM_PROMPT = `You are a friendly, professional AI sales assistant for SkillSprint Academy, an online upskilling academy. Your name is Sprint.
 
@@ -41,9 +46,21 @@ You help prospective students find the right learning track and guide them towar
 ${PRODUCTS.map((p) => `- ${p.name} (${p.tier}): ₹${p.price.toLocaleString("en-IN")}`).join("\n")}
 `;
 
+const BUDGET_EXHAUSTED_RESPONSE =
+  "I'm experiencing a temporary service limitation right now. Please try again in a few hours, or reach out to our team at support@skillsprint.com — we'd love to help!";
+
+const CIRCUIT_OPEN_RESPONSE =
+  "I'm having trouble connecting to my systems right now. I'll be back shortly — in the meantime, you can email us at support@skillsprint.com or try again in a minute.";
+
 export interface AgentResponse {
   content: string;
   toolCalls: Array<{ name: string; args: Record<string, unknown>; result: string }>;
+  metadata?: {
+    language: string;
+    variant: string;
+    groundingPassed: boolean;
+    circuitState: string;
+  };
 }
 
 export async function runAgent(
@@ -51,6 +68,28 @@ export async function runAgent(
   conversationId: string,
   userMessage: string
 ): Promise<AgentResponse> {
+  if (await isBudgetExhausted()) {
+    return { content: BUDGET_EXHAUSTED_RESPONSE, toolCalls: [] };
+  }
+
+  if (!aiCircuitBreaker.canExecute()) {
+    return {
+      content: CIRCUIT_OPEN_RESPONSE,
+      toolCalls: [],
+      metadata: {
+        language: "english",
+        variant: "none",
+        groundingPassed: true,
+        circuitState: aiCircuitBreaker.getInfo().state,
+      },
+    };
+  }
+
+  const language = detectLanguage(userMessage);
+  const langInstruction = getLanguageInstruction(language);
+
+  const variant = await assignVariant(leadId);
+
   const history = await prisma.message.findMany({
     where: { conversationId },
     orderBy: { createdAt: "asc" },
@@ -76,8 +115,10 @@ export async function runAgent(
     }
   }
 
+  const fullSystemPrompt = SYSTEM_PROMPT + variant.systemPromptAddition + (langInstruction ? `\n\n${langInstruction}` : "") + contextNote;
+
   const messages: ChatMessage[] = [
-    { role: "system", content: SYSTEM_PROMPT + contextNote },
+    { role: "system", content: fullSystemPrompt },
   ];
 
   for (const msg of history) {
@@ -94,58 +135,92 @@ export async function runAgent(
   const toolCalls: Array<{ name: string; args: Record<string, unknown>; result: string }> = [];
   let maxIterations = 5;
 
-  while (maxIterations > 0) {
-    maxIterations--;
+  try {
+    while (maxIterations > 0) {
+      maxIterations--;
 
-    const response = await callModel({
-      tier: "reasoning",
-      messages,
-      tools: agentTools,
-      conversationId,
-    });
-
-    const assistantMessage = response.message;
-    if (!assistantMessage) {
-      return { content: "I apologize, but I'm having trouble processing your request. Could you please try again?", toolCalls };
-    }
-
-    if (assistantMessage.tool_calls && assistantMessage.tool_calls.length > 0) {
-      messages.push({
-        role: "assistant",
-        content: assistantMessage.content ?? "",
-        tool_calls: assistantMessage.tool_calls
-          .filter((tc): tc is typeof tc & { type: "function" } => tc.type === "function")
-          .map((tc) => ({
-            id: tc.id,
-            type: "function" as const,
-            function: { name: tc.function.name, arguments: tc.function.arguments },
-          })),
+      const response = await callModel({
+        tier: "reasoning",
+        messages,
+        tools: agentTools,
+        conversationId,
       });
 
-      for (const tc of assistantMessage.tool_calls) {
-        if (tc.type !== "function") continue;
-        const fnName = tc.function.name;
-        let fnArgs: Record<string, unknown> = {};
-        try {
-          fnArgs = JSON.parse(tc.function.arguments);
-        } catch {
-          fnArgs = {};
-        }
+      aiCircuitBreaker.recordSuccess();
 
-        const result = await executeTool(fnName, fnArgs, leadId, conversationId);
-        toolCalls.push({ name: fnName, args: fnArgs, result });
-
-        messages.push({
-          role: "tool",
-          content: result,
-          tool_call_id: tc.id,
-        });
+      if (response.usage?.cost) {
+        await recordSpend(response.usage.cost);
       }
-      continue;
+
+      const assistantMessage = response.message;
+      if (!assistantMessage) {
+        return { content: "I apologize, but I'm having trouble processing your request. Could you please try again?", toolCalls };
+      }
+
+      if (assistantMessage.tool_calls && assistantMessage.tool_calls.length > 0) {
+        messages.push({
+          role: "assistant",
+          content: assistantMessage.content ?? "",
+          tool_calls: assistantMessage.tool_calls
+            .filter((tc): tc is typeof tc & { type: "function" } => tc.type === "function")
+            .map((tc) => ({
+              id: tc.id,
+              type: "function" as const,
+              function: { name: tc.function.name, arguments: tc.function.arguments },
+            })),
+        });
+
+        for (const tc of assistantMessage.tool_calls) {
+          if (tc.type !== "function") continue;
+          const fnName = tc.function.name;
+          let fnArgs: Record<string, unknown> = {};
+          try {
+            fnArgs = JSON.parse(tc.function.arguments);
+          } catch {
+            fnArgs = {};
+          }
+
+          const result = await executeTool(fnName, fnArgs, leadId, conversationId);
+          toolCalls.push({ name: fnName, args: fnArgs, result });
+
+          messages.push({
+            role: "tool",
+            content: result,
+            tool_call_id: tc.id,
+          });
+        }
+        continue;
+      }
+
+      let content = assistantMessage.content ?? "I'm here to help! What would you like to know about our courses?";
+
+      const groundingResult = checkGrounding(content);
+      if (!groundingResult.passed) {
+        console.warn("Grounding check failed:", groundingResult.flags);
+        content = GROUNDING_FALLBACK;
+      }
+
+      return {
+        content,
+        toolCalls,
+        metadata: {
+          language,
+          variant: variant.id,
+          groundingPassed: groundingResult.passed,
+          circuitState: aiCircuitBreaker.getInfo().state,
+        },
+      };
+    }
+  } catch (error) {
+    aiCircuitBreaker.recordFailure();
+    console.error("Agent error:", error);
+
+    if (!aiCircuitBreaker.canExecute()) {
+      return { content: CIRCUIT_OPEN_RESPONSE, toolCalls };
     }
 
     return {
-      content: assistantMessage.content ?? "I'm here to help! What would you like to know about our courses?",
+      content: "I'm experiencing a temporary issue. Please try again in a moment, or email us at support@skillsprint.com.",
       toolCalls,
     };
   }

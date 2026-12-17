@@ -15,7 +15,7 @@ const chatSchema = z.object({
 export async function POST(request: NextRequest) {
   try {
     const ip = request.headers.get("x-forwarded-for") ?? request.headers.get("x-real-ip") ?? "unknown";
-    const { allowed } = rateLimit(ip, 30, 60_000);
+    const { allowed } = await rateLimit(ip, 30, 60_000);
     if (!allowed) {
       return NextResponse.json(
         { error: "Too many requests. Please slow down." },

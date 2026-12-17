@@ -37,11 +37,11 @@
 The system is built as a **5-layer architecture**:
 
 1. **Client Layer** — Next.js SSR landing page, React chat widget with streaming, analytics dashboard, lead management with detail views, and test-mode payment page.
-2. **API Layer** — Next.js Route Handlers with Zod input validation, in-memory rate limiting (30 req/min per IP), and authenticated cron endpoints.
-3. **Agent Orchestrator** — GPT-4.1-powered reasoning loop with 11 function-calling tools, max 5 iterations per turn, with server-side policy enforcement (discount cap, escalation rules, consent compliance).
-4. **Security & Data Retrieval** — RAG retrieval (keyword + cosine similarity), 20% max discount enforcement, auto-escalation on violations, and Zod validation on all inputs.
+2. **API Layer** — Next.js Route Handlers with Zod input validation, Redis-backed rate limiting (Upstash sliding window, 30 req/min per IP, in-memory fallback), multi-channel webhook endpoints, and authenticated cron endpoints.
+3. **Agent Orchestrator** — GPT-4.1-powered reasoning loop with 11 function-calling tools, max 5 iterations per turn, with server-side policy enforcement, circuit breaker (3-failure threshold, 30s reset), daily budget cap, grounding check, language detection (7 languages), and A/B prompt testing.
+4. **Security & Data Retrieval** — Advanced hybrid RAG (BM25 + cosine similarity + LLM re-ranking), 20% max discount enforcement, grounding check catches hallucinated prices, contact hours enforcement (9AM-8PM IST), and Zod validation on all inputs.
 5. **Data Layer** — Neon PostgreSQL (serverless) with Prisma 6 ORM, 10 models, 9 enums, full event sourcing for audit trails.
-6. **Infrastructure** — Vercel (Hobby plan) for hosting + cron, OpenAI API, Neon DB (Singapore region), GitHub CI/CD.
+6. **Infrastructure** — Vercel (Hobby plan) for hosting + cron, OpenAI API, Neon DB (Singapore region), Upstash Redis (rate limiting, A/B state, budget tracking), GitHub CI/CD.
 
 ---
 
@@ -58,6 +58,29 @@ The system is built as a **5-layer architecture**:
 | **Policy-Enforced Discounting** | Max 20% discount cap enforced server-side — not just by prompt instructions |
 | **Human Escalation** | Automatic escalation for custom deals (>20%), repeated failures, or distress signals |
 | **Consent & Opt-Out** | Immediate opt-out processing; cancels all scheduled communications |
+
+### Reliability & Guardrails
+| Feature | Description |
+|---------|-------------|
+| **Circuit Breaker** | Opens after 3 consecutive API failures, auto-resets after 30s, half-open probe |
+| **Daily Budget Cap** | Configurable spend limit (default $5/day), Redis-tracked, holding message when exhausted |
+| **Grounding Check** | Post-generation verification catches invented prices and unauthorized discounts |
+| **Contact Hours** | 9AM-8PM IST enforcement for outbound messages |
+| **Redis Rate Limiting** | Upstash sliding window (persistent), in-memory fallback for free tier |
+
+### Multi-Language Support
+Auto-detects and responds in: **English**, **Hindi** (Devanagari), **Hinglish** (mixed), **Tamil**, **Telugu**, **Kannada**, **Bengali**
+
+### Advanced Features
+| Feature | Description |
+|---------|-------------|
+| **A/B Testing** | 3 prompt variants (control, urgency, social proof) with Redis-persisted assignment |
+| **ML Lead Scoring** | 10-feature extraction with weighted prediction model |
+| **Multi-Channel** | WhatsApp/SMS via Twilio, Email via Resend (simulated fallback when no API keys) |
+| **CRM Integration** | HubSpot sync (contact search, create, update with stage mapping) |
+| **Advanced RAG** | Hybrid BM25 + cosine similarity with LLM re-ranking (GPT-4.1-mini) |
+| **Fine-Tuning Pipeline** | JSONL training data export from successful conversations |
+| **Evaluation Framework** | 31 offline tests: grounding, policy, language, retrieval, canary detection |
 
 ### Autonomous Operations
 - **Follow-up Scheduling** — AI decides who, when, and what context to carry (Vercel Cron, daily)
@@ -86,6 +109,7 @@ The system is built as a **5-layer architecture**:
 | **AI — Fast** | OpenAI GPT-4.1-mini | Summaries, follow-ups, classification |
 | **AI — Embeddings** | text-embedding-3-small | RAG semantic search (cosine similarity) |
 | **Validation** | Zod | Runtime type checking on all API inputs |
+| **Cache/State** | Upstash Redis | Rate limiting, A/B testing, budget tracking |
 | **Hosting** | Vercel (Hobby) | Edge functions, serverless, cron jobs |
 | **CI/CD** | GitHub + Vercel | Auto-deploy on push to main |
 
@@ -120,6 +144,8 @@ The agent uses OpenAI function-calling with a **reasoning loop** (max 5 iteratio
 
 The model gateway provides:
 - **Automatic fallback**: GPT-4.1 → GPT-4.1-mini → GPT-4.1-nano
+- **Circuit breaker**: Opens after 3 consecutive failures, 30s cooldown, half-open probe
+- **Daily budget cap**: Configurable via `DAILY_BUDGET_USD` (default $5), Redis-tracked
 - **Cost tracking**: Every API call logged with model, tokens, latency, and estimated cost
 - **Provider abstraction**: Swappable to any OpenAI-compatible API
 
@@ -173,6 +199,10 @@ AdminUser (dashboard authentication)
 | `/api/admin/analytics` | GET | None | Dashboard analytics (funnel, costs, follow-ups) |
 | `/api/admin/reports` | GET | None | List generated reports |
 | `/api/admin/generate-report` | POST | None | On-demand AI report generation |
+| `/api/webhooks/inbound` | POST | None | Multi-channel inbound (WhatsApp/SMS) |
+| `/api/admin/eval` | GET | None | Run 31 offline evaluation tests |
+| `/api/admin/ab-stats` | GET | None | A/B test variant performance stats |
+| `/api/admin/export-training-data` | GET | None | Fine-tuning JSONL training data export |
 | `/api/cron/followups` | GET | CRON_SECRET | Process due follow-ups (daily 9AM UTC) |
 | `/api/cron/daily-report` | GET | CRON_SECRET | Auto-generate daily management report (6PM UTC) |
 
@@ -197,7 +227,11 @@ AdminUser (dashboard authentication)
 
 ## 🔒 Security & Guardrails
 
-- **Rate Limiting**: In-memory sliding window, 30 requests/min per IP
+- **Rate Limiting**: Upstash Redis sliding window (persistent), in-memory fallback, 30 requests/min per IP
+- **Circuit Breaker**: Opens after 3 consecutive failures, 30s reset, half-open probe attempt
+- **Daily Budget Cap**: Configurable via `DAILY_BUDGET_USD` (default $5/day), Redis-tracked
+- **Grounding Check**: Post-generation verification catches hallucinated prices and unauthorized discounts
+- **Contact Hours**: 9AM-8PM IST enforcement for outbound messages
 - **Input Validation**: Zod schemas on every API route and tool parameter
 - **Discount Policy**: 20% max enforced in code (not prompt), auto-escalation on violations
 - **Consent Compliance**: Opt-out immediately cancels all scheduled follow-ups
@@ -210,24 +244,15 @@ AdminUser (dashboard authentication)
 
 ## ⚠️ Known Limitations & Improvement Opportunities
 
-### Current Limitations
-1. **Text-only** — No voice/STT/TTS integration (architecture supports it)
-2. **Synthetic data** — Seeded demo data, no real customer contacts
-3. **In-memory rate limiting** — Resets on serverless cold start (Redis upgrade path)
-4. **Single-region** — Neon Singapore only (multi-region possible)
-5. **No A/B testing** — Single prompt, no variant testing framework
-6. **LLM-as-judge variance** — Evaluation scores have inherent non-determinism
-7. **No real email delivery** — Follow-ups logged but email sending requires Resend API key
+See [docs/LIMITATIONS.md](docs/LIMITATIONS.md) for the full list (18 items with improvement paths).
 
-### Improvement Opportunities
-1. **Trained conversion model** — Replace rules-based scoring with ML model on historical data
-2. **Multi-channel** — WhatsApp, SMS, voice via Twilio
-3. **Redis rate limiting** — Persistent across serverless instances
-4. **A/B testing framework** — Compare prompt variants and measure conversion lift
-5. **Multi-language** — i18n for the Indian market (Hindi, Tamil, Telugu, etc.)
-6. **CRM integration** — Salesforce / HubSpot sync for enterprise deployment
-7. **Advanced RAG** — Chunk re-ranking, hybrid search with cross-encoder
-8. **Custom fine-tuned model** — Fine-tune on successful sales conversations
+**Key remaining gaps**:
+1. **Text-only** — No voice/STT/TTS integration (architecture supports it)
+2. **Synthetic data** — All test data is generated, not from real customers
+3. **No dashboard auth** — Admin pages are publicly accessible
+4. **Message delivery simulated** — WhatsApp/SMS/Email infrastructure ready, Twilio not connected
+5. **ML scoring untrained** — Feature extraction built, weights hand-tuned (retrain on 500+ leads)
+6. **Single-region DB** — Neon Singapore only
 
 ---
 
@@ -251,6 +276,7 @@ npm install
 # Configure environment
 cp .env.example .env
 # Edit .env with: DATABASE_URL, OPENAI_API_KEY, NEXTAUTH_SECRET, CRON_SECRET
+# Optional: UPSTASH_REDIS_REST_URL, UPSTASH_REDIS_REST_TOKEN (for persistent rate limiting, A/B testing, budget tracking)
 
 # Set up database
 npx prisma db push
@@ -296,12 +322,35 @@ ai-sales-agent/
 │   │   └── dashboard/         # StatsCards, FunnelChart, RecentActivity
 │   └── lib/
 │       ├── agent/orchestrator.ts  # Reasoning loop + system prompt
-│       ├── ai/gateway.ts          # Model gateway + cost tracking
+│       ├── ai/
+│       │   ├── gateway.ts         # Model gateway + cost tracking
+│       │   └── rag-advanced.ts    # Hybrid BM25 + cosine + LLM re-ranking
 │       ├── tools/                 # 11 tool definitions + executor
+│       ├── evaluation/            # 31 offline evaluation tests
+│       ├── fine-tuning/           # Training data export pipeline
+│       ├── channels/              # Multi-channel (WhatsApp/SMS/Email)
+│       ├── ab-testing.ts          # A/B prompt variant framework
+│       ├── budget.ts              # Daily spend cap (Redis-tracked)
+│       ├── circuit-breaker.ts     # 3-failure threshold, auto-reset
+│       ├── contact-hours.ts       # 9AM-8PM IST enforcement
+│       ├── crm-sync.ts            # HubSpot CRM integration
+│       ├── grounding.ts           # Price/discount hallucination check
+│       ├── language.ts            # 7-language auto-detection
+│       ├── ml-scoring.ts          # ML lead scoring (10 features)
+│       ├── redis.ts               # Upstash Redis client
+│       ├── rate-limit.ts          # Redis sliding window + fallback
 │       ├── rag.ts                 # Keyword + semantic retrieval
-│       └── products.ts            # Product catalog
+│       └── products.ts            # Product catalog + discount rules
 ├── docs/
-│   └── architecture.svg       # System architecture diagram
+│   ├── architecture.svg           # System architecture diagram
+│   ├── SOLUTION.md                # Business problem & solution
+│   ├── ARCHITECTURE.md            # Detailed system architecture
+│   ├── MODEL_SELECTION.md         # Model comparison & benchmarks
+│   ├── EVALUATION.md              # Evaluation framework & results
+│   ├── UNIT_ECONOMICS.md          # Cost breakdown
+│   ├── LIMITATIONS.md             # 18 known limitations
+│   ├── DEMO_SCRIPT.md             # 10-minute demo walkthrough
+│   └── business_understanding.md  # Full business context
 ├── vercel.json                # Cron configuration
 └── package.json
 ```
@@ -328,6 +377,21 @@ The database is pre-seeded with 12 realistic leads across all funnel stages:
 | Suresh Menon | LOST | 30 | Opted out of communications |
 
 Plus: 25 AI call records, 6 knowledge chunks, 54 conversation messages, 42 events, 8 follow-ups.
+
+---
+
+## 📚 Documentation
+
+| Document | Description |
+|----------|-------------|
+| [SOLUTION.md](docs/SOLUTION.md) | Business problem, solution, and deliverable coverage |
+| [ARCHITECTURE.md](docs/ARCHITECTURE.md) | 5-layer architecture, request path, design decisions |
+| [MODEL_SELECTION.md](docs/MODEL_SELECTION.md) | Model comparison, benchmarks, A/B testing framework |
+| [EVALUATION.md](docs/EVALUATION.md) | 31 offline tests with results, improvement loop |
+| [UNIT_ECONOMICS.md](docs/UNIT_ECONOMICS.md) | Cost per conversation, per conversion, monthly projections |
+| [LIMITATIONS.md](docs/LIMITATIONS.md) | 18 known limitations with improvement paths |
+| [DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) | 10-minute live demo walkthrough for evaluators |
+| [business_understanding.md](docs/business_understanding.md) | Full business context, segments, objections, guardrails |
 
 ---
 
