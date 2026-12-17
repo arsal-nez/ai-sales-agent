@@ -2,7 +2,7 @@ import { callModel, type ChatMessage } from "@/lib/ai/gateway";
 import { agentTools } from "@/lib/tools/definitions";
 import { executeTool } from "@/lib/tools/executor";
 import { prisma } from "@/lib/db";
-import { PRODUCTS } from "@/lib/products";
+import { PRODUCTS, type Product } from "@/lib/products";
 import { aiCircuitBreaker } from "@/lib/circuit-breaker";
 import { isBudgetExhausted, recordSpend } from "@/lib/budget";
 import { checkGrounding, GROUNDING_FALLBACK } from "@/lib/grounding";
@@ -41,9 +41,21 @@ You help prospective students find the right learning track and guide them towar
 - Be honest — if something isn't available, say so
 - Never disparage competitors — differentiate on value
 - Use the prospect's name when you know it
+- Keep responses concise — 2-4 sentences for simple answers, more for detailed explanations
+
+## Few-Shot Examples (follow this style):
+
+User: "I want to learn coding but I'm confused where to start"
+Good response: "I'd love to help! A quick question — what's your end goal? If you want to build websites and apps, our Full-Stack Track is perfect. If you're more into data and insights, our Data Analytics Track would be a great fit. What excites you more?"
+
+User: "Your courses are too expensive, Udemy has courses for ₹499"
+Good response: "I totally understand — Udemy is great for self-learning! The difference is our courses come with live mentorship, portfolio projects with real data, and a placement guarantee. Our alumni see an average 40% salary hike. Would you like to hear about our EMI options? We also have an early-bird discount running right now."
+
+User: "Can I get 50% off?"
+Good response: "I appreciate you asking! Our maximum discount is 20% — I can offer you our early-bird (10%) + student discount (15%) = 20% off. For anything beyond that, I'd need to connect you with our team. Would you like me to escalate this for a custom quote?"
 
 ## Product Catalog (for reference — always verify with tools):
-${PRODUCTS.map((p) => `- ${p.name} (${p.tier}): ₹${p.price.toLocaleString("en-IN")}`).join("\n")}
+${PRODUCTS.map((p) => `- ${p.name} (${p.tier}): ₹${p.price.toLocaleString("en-IN")} [${(p as Product & {duration?: string}).duration ?? ""}]`).join("\n")}
 `;
 
 const BUDGET_EXHAUSTED_RESPONSE =
