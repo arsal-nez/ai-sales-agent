@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import ChatWidget from "@/components/chat/ChatWidget";
-import { GraduationCap, Zap, Users, BarChart3, Shield, Clock, ArrowRight, Sparkles, Target, MessageCircle } from "lucide-react";
+import OpenChatButton from "@/components/OpenChatButton";
+import { GraduationCap, Zap, Users, BarChart3, Shield, Clock, ArrowRight, Sparkles, Target, MessageCircle, ExternalLink } from "lucide-react";
 
 export default function Home() {
   return (
@@ -39,23 +40,23 @@ export default function Home() {
             <p className="text-lg text-gray-600 dark:text-gray-400 max-w-2xl mx-auto mb-10 leading-relaxed">
               Chat with Sprint, our AI sales assistant, to explore tech career tracks. Get personalized recommendations, pricing, discounts, and enrollment support — all powered by GPT-4.1 with autonomous function calling.
             </p>
-            <div className="flex flex-wrap items-center justify-center gap-4">
-              <div className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400 bg-white dark:bg-gray-800 px-4 py-2 rounded-full border border-gray-200 dark:border-gray-700">
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <span className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400 bg-white dark:bg-gray-800 px-4 py-2 rounded-full border border-gray-200 dark:border-gray-700">
                 <Target className="w-4 h-4 text-blue-500" />
                 Lead Qualification
-              </div>
-              <div className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400 bg-white dark:bg-gray-800 px-4 py-2 rounded-full border border-gray-200 dark:border-gray-700">
+              </span>
+              <span className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400 bg-white dark:bg-gray-800 px-4 py-2 rounded-full border border-gray-200 dark:border-gray-700">
                 <MessageCircle className="w-4 h-4 text-emerald-500" />
                 Objection Handling
-              </div>
-              <div className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400 bg-white dark:bg-gray-800 px-4 py-2 rounded-full border border-gray-200 dark:border-gray-700">
+              </span>
+              <span className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400 bg-white dark:bg-gray-800 px-4 py-2 rounded-full border border-gray-200 dark:border-gray-700">
                 <Zap className="w-4 h-4 text-amber-500" />
                 Payment Links
-              </div>
-              <div className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400 bg-white dark:bg-gray-800 px-4 py-2 rounded-full border border-gray-200 dark:border-gray-700">
+              </span>
+              <span className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400 bg-white dark:bg-gray-800 px-4 py-2 rounded-full border border-gray-200 dark:border-gray-700">
                 <Shield className="w-4 h-4 text-purple-500" />
                 Policy Enforcement
-              </div>
+              </span>
             </div>
           </div>
         </section>
@@ -64,20 +65,23 @@ export default function Home() {
         <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-20">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
             {[
-              { icon: Users, title: "Personalized Guidance", desc: "AI understands your background, goals, and budget to recommend the perfect track.", gradient: "from-blue-500 to-blue-600" },
-              { icon: BarChart3, title: "Real-time Analytics", desc: "Every interaction generates business intelligence with AI-written daily reports.", gradient: "from-emerald-500 to-emerald-600" },
-              { icon: Shield, title: "Policy Compliant", desc: "Discount caps enforced server-side. Unauthorized deals auto-escalate to humans.", gradient: "from-purple-500 to-purple-600" },
-              { icon: Zap, title: "11 AI Tools", desc: "Function calling with RAG retrieval, payment links, follow-ups, and escalation.", gradient: "from-amber-500 to-amber-600" },
-              { icon: Clock, title: "Autonomous Follow-ups", desc: "Smart, context-aware follow-ups via email that respect consent and preferences.", gradient: "from-rose-500 to-rose-600" },
-              { icon: GraduationCap, title: "3 Career Tracks", desc: "Data Analytics, Full-Stack, and AI/ML — each in self-paced and mentor-led tiers.", gradient: "from-indigo-500 to-indigo-600" },
+              { icon: Users, title: "Personalized Guidance", desc: "AI understands your background, goals, and budget to recommend the perfect track.", gradient: "from-blue-500 to-blue-600", href: "/dashboard/leads" },
+              { icon: BarChart3, title: "Real-time Analytics", desc: "Every interaction generates business intelligence with AI-written daily reports.", gradient: "from-emerald-500 to-emerald-600", href: "/dashboard" },
+              { icon: Shield, title: "Policy Compliant", desc: "Discount caps enforced server-side. Unauthorized deals auto-escalate to humans.", gradient: "from-purple-500 to-purple-600", href: "/dashboard" },
+              { icon: Zap, title: "11 AI Tools", desc: "Function calling with RAG retrieval, payment links, follow-ups, and escalation.", gradient: "from-amber-500 to-amber-600", href: "/dashboard" },
+              { icon: Clock, title: "Autonomous Follow-ups", desc: "Smart, context-aware follow-ups via email that respect consent and preferences.", gradient: "from-rose-500 to-rose-600", href: "/dashboard" },
+              { icon: GraduationCap, title: "3 Career Tracks", desc: "Data Analytics, Full-Stack, and AI/ML — each in self-paced and mentor-led tiers.", gradient: "from-indigo-500 to-indigo-600", href: "/dashboard/leads" },
             ].map((feature) => (
-              <div key={feature.title} className="bg-white dark:bg-gray-900 rounded-2xl p-6 shadow-sm border border-gray-100 dark:border-gray-800 hover:shadow-lg hover:-translate-y-0.5 transition-all group">
-                <div className={`w-11 h-11 bg-gradient-to-br ${feature.gradient} rounded-xl flex items-center justify-center mb-4 shadow-lg shadow-gray-200/50 dark:shadow-none`}>
-                  <feature.icon className="w-5 h-5 text-white" />
+              <a key={feature.title} href={feature.href} className="bg-white dark:bg-gray-900 rounded-2xl p-6 shadow-sm border border-gray-100 dark:border-gray-800 hover:shadow-lg hover:-translate-y-0.5 transition-all group block">
+                <div className="flex items-start justify-between mb-4">
+                  <div className={`w-11 h-11 bg-gradient-to-br ${feature.gradient} rounded-xl flex items-center justify-center shadow-lg shadow-gray-200/50 dark:shadow-none`}>
+                    <feature.icon className="w-5 h-5 text-white" />
+                  </div>
+                  <ExternalLink className="w-4 h-4 text-gray-300 dark:text-gray-600 group-hover:text-gray-500 dark:group-hover:text-gray-400 transition-colors" />
                 </div>
-                <h3 className="font-semibold text-gray-900 dark:text-white mb-2">{feature.title}</h3>
+                <h3 className="font-semibold text-gray-900 dark:text-white mb-2 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">{feature.title}</h3>
                 <p className="text-sm text-gray-600 dark:text-gray-400 leading-relaxed">{feature.desc}</p>
-              </div>
+              </a>
             ))}
           </div>
         </section>
@@ -88,7 +92,14 @@ export default function Home() {
             <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(255,255,255,0.15),transparent_60%)]" />
             <div className="relative">
               <h3 className="text-2xl sm:text-3xl font-bold text-white mb-3">Try the AI Sales Agent</h3>
-              <p className="text-blue-100 max-w-lg mx-auto mb-6">Click the chat bubble in the bottom right to start a conversation. Ask about courses, pricing, discounts, or enrollment.</p>
+              <p className="text-blue-100 max-w-lg mx-auto mb-6">Start a conversation with Sprint, our AI sales assistant. Ask about courses, pricing, discounts, or enrollment.</p>
+              <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-4">
+                <OpenChatButton />
+                <a href="/dashboard" className="inline-flex items-center gap-2 text-white font-medium px-6 py-3 rounded-xl border border-white/30 hover:bg-white/10 transition-colors">
+                  <BarChart3 className="w-5 h-5" />
+                  View Dashboard
+                </a>
+              </div>
               <div className="flex items-center justify-center gap-2 text-sm text-blue-200">
                 <ArrowRight className="w-4 h-4" />
                 Demo with synthetic data — no real payments or contacts
